@@ -1,31 +1,65 @@
 import os
 from datetime import datetime
+from urllib.parse import unquote
 import pandas as pd
+import requests
 import yfinance as yf
 
 
-def hae_eua_hinta():
+def hae_barchart_eua_dec():
     nykyinen_vuosi = datetime.now().year
-    # Kokeillaan ensin kuluvaa vuotta (esim. ECFZ26.NYM) ja erääntymisen jälkeen seuraavaa vuotta (ECFZ27.NYM)
+    # Muodostetaan Barchartin symbolit: esim. CKZ26 ja varalle CKZ27
     symbolit = [
-        f"ECFZ{str(nykyinen_vuosi)[-2:]}.NYM",
-        f"ECFZ{str(nykyinen_vuosi + 1)[-2:]}.NYM"
+        f"CKZ{str(nykyinen_vuosi)[-2:]}",
+        f"CKZ{str(nykyinen_vuosi + 1)[-2:]}"
     ]
+
+    session = requests.Session()
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9"
+    }
 
     for symboli in symbolit:
         try:
-            ticker = yf.Ticker(symboli)
-            hinta = ticker.info.get("regularMarketPrice")
+            # 1. Haetaan sivu istuntoevästeen (XSRF-TOKEN) saamiseksi
+            sivu_url = f"https://barchart.com{symboli}/futures-prices"
+            res = session.get(sivu_url, headers=headers, timeout=30)
+            res.raise_for_status()
 
-            if hinta is None:
-                historia = ticker.history(period="5d")
-                if not historia.empty:
-                    hinta = historia["Close"].iloc[-1]
+            xsrf_token = session.cookies.get("XSRF-TOKEN")
+            if not xsrf_token:
+                continue
 
-            if hinta is not None and pd.notna(hinta):
-                print(f"Löytyi EUA-futuuri {symboli}: {hinta}")
-                return float(hinta)
-        except Exception:
+            # 2. Kutsutaan Barchartin omaa EOD-hintarajapintaa samalla istunnolla
+            api_url = "https://barchart.com"
+            api_headers = {
+                "User-Agent": headers["User-Agent"],
+                "Accept": "application/json",
+                "Referer": sivu_url,
+                "X-XSRF-TOKEN": unquote(xsrf_token)
+            }
+            params = {
+                "symbols": symboli,
+                "fields": "symbol,contractName,lastPrice,previousPrice,tradeTime",
+                "raw": "1"
+            }
+
+            api_res = session.get(api_url, headers=api_headers, params=params, timeout=30)
+            api_res.raise_for_status()
+            json_data = api_res.json()
+
+            data_lista = json_data.get("data", [])
+            if data_lista:
+                raw_data = data_lista[0].get("raw", data_lista[0])
+                hinta = raw_data.get("lastPrice") or raw_data.get("previousPrice")
+                if hinta is not None:
+                    print(f"Löytyi Barchart EUA ({symboli}): {hinta}")
+                    return float(hinta)
+
+        except Exception as e:
+            print(f"Barchart-haku epäonnistui symbolille {symboli}: {e}")
             continue
 
     return None
@@ -34,10 +68,10 @@ def hae_eua_hinta():
 data_rivit = []
 nykyhetki = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-# 1. Haetaan EUA Carbon (Dec-futuuri)
+# --- 1. PÄÄSTÖOIKEUS (Barchart CKZ26 / CKZ27) ---
 eua_nimi = "EUA Carbon (Päästöoikeus)"
 try:
-    eua_hinta = hae_eua_hinta()
+    eua_hinta = hae_barchart_eua_dec()
     if eua_hinta is not None:
         print(f"Onnistui! {eua_nimi}: {eua_hinta}")
         data_rivit.append({
@@ -50,7 +84,7 @@ try:
 except Exception as e:
     print(f"Virhe tuotteen {eua_nimi} kohdalla: {e}")
 
-# 2. Haetaan muut energiatuotteet
+# --- 2. MUUT ENERGIATUOTTEET (yfinance) ---
 tuotteet = {
     "WTI Crude Oil (Öljy)": "CL=F",
     "Brent Crude Oil (Öljy)": "BZ=F",
@@ -81,7 +115,7 @@ for nimi, symboli in tuotteet.items():
     except Exception as e:
         print(f"Virhe tuotteen {nimi} kohdalla: {e}")
 
-# 3. Tallennus CSV-tiedostoihin
+# --- 3. TALLENNUS CSV-TIEDOSTOIHIN ---
 if data_rivit:
     uusi_df = pd.DataFrame(data_rivit)
 
