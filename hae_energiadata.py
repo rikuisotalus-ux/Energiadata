@@ -1,8 +1,7 @@
 import os
 from datetime import datetime
-from urllib.parse import unquote
-from curl_cffi import requests as cffi_requests
 from urllib.parse import unquote, urlunparse
+from curl_cffi import requests as cffi_requests
 import pandas as pd
 import yfinance as yf
 
@@ -14,7 +13,6 @@ def hae_barchart_eua_dec():
         f"CKZ{str(nykyinen_vuosi + 1)[-2:]}"
     ]
 
-    # Impersonoidaan aitoa Chrome-selainta TLS-tasolla
     session = cffi_requests.Session(impersonate="chrome")
 
     for symboli in symbolit:
@@ -30,7 +28,7 @@ def hae_barchart_eua_dec():
 
             xsrf_token = session.cookies.get("XSRF-TOKEN")
             if not xsrf_token:
-                print(f"XSRF-TOKEN puuttui edelleen symbolille {symboli}")
+                print(f"XSRF-TOKEN puuttui symbolille {symboli}")
                 continue
 
             api_url = urlunparse((
@@ -39,8 +37,6 @@ def hae_barchart_eua_dec():
                 "/proxies/core-api/v1/quotes/get",
                 "", "", ""
             ))
-
-            ])
             api_headers = {
                 "Accept": "application/json",
                 "Referer": sivu_url,
