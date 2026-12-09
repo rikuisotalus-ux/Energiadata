@@ -24,7 +24,7 @@ def hae_barchart_eua_dec():
     for symboli in symbolit:
         try:
             # 1. Haetaan sivu istuntoevästeen (XSRF-TOKEN) saamiseksi
-            sivu_url = f"https://barchart.com" + symboli + "/futures-prices"
+            sivu_url = f"https://barchart.com/" + symboli + "/futures-prices"
             res = session.get(sivu_url, headers=headers, timeout=30)
             res.raise_for_status()
 
