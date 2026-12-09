@@ -15,7 +15,7 @@ def hae_barchart_eua_dec():
 
     session = cffi_requests.Session(impersonate="chrome")
     k = chr(47)  # Kauttaviiva '/', jota leikepöytä ei voi poistaa
-    juuri = f"https:{k}{k}https://barchart.com"
+    juuri = f"https:{k}{k}www.barchart.com"
 
     for symboli in symbolit:
         try:
