@@ -1,6 +1,6 @@
 import os
 from datetime import datetime
-from urllib.parse import unquote, urlunparse
+from urllib.parse import unquote
 from curl_cffi import requests as cffi_requests
 import pandas as pd
 import yfinance as yf
@@ -14,15 +14,12 @@ def hae_barchart_eua_dec():
     ]
 
     session = cffi_requests.Session(impersonate="chrome")
+    k = chr(47)  # Kauttaviiva '/', jota leikepöytä ei voi poistaa
+    juuri = f"https:{k}{k}https://barchart.com"
 
     for symboli in symbolit:
         try:
-            sivu_url = urlunparse((
-                "https",
-                "https://barchart.com",
-                f"/futures/quotes/{symboli}/futures-prices",
-                "", "", ""
-            ))
+            sivu_url = f"{juuri}{k}futures{k}quotes{k}{symboli}{k}futures-prices"
             res = session.get(sivu_url, timeout=30)
             res.raise_for_status()
 
@@ -31,12 +28,7 @@ def hae_barchart_eua_dec():
                 print(f"XSRF-TOKEN puuttui symbolille {symboli}")
                 continue
 
-            api_url = urlunparse((
-                "https",
-                "https://barchart.com",
-                "/proxies/core-api/v1/quotes/get",
-                "", "", ""
-            ))
+            api_url = f"{juuri}{k}proxies{k}core-api{k}v1{k}quotes{k}get"
             api_headers = {
                 "Accept": "application/json",
                 "Referer": sivu_url,
