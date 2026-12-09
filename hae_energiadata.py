@@ -19,7 +19,7 @@ def hae_barchart_eua_dec():
     for symboli in symbolit:
         try:
             sivu_url = "/".join([
-                "https:/",
+                "https://",
                 "https://barchart.com",
                 "futures",
                 "quotes",
