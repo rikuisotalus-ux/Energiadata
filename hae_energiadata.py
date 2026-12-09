@@ -1,60 +1,33 @@
 import os
+import re
 from datetime import datetime
-from urllib.parse import unquote
 from curl_cffi import requests as cffi_requests
 import pandas as pd
 import yfinance as yf
 
 
-def hae_barchart_eua_dec():
-    nykyinen_vuosi = datetime.now().year
-    symbolit = [
-        f"CKZ{str(nykyinen_vuosi)[-2:]}",
-        f"CKZ{str(nykyinen_vuosi + 1)[-2:]}"
-    ]
-
+def hae_eua_dec():
     session = cffi_requests.Session(impersonate="chrome")
-    k = chr(47)  # Kauttaviiva '/', jota leikepöytä ei voi poistaa
-    juuri = f"https:{k}{k}www.barchart.com"
+    k = chr(47)
+    url = f"https:{k}{k}tradingeconomics.com{k}commodity{k}carbon"
 
-    for symboli in symbolit:
-        try:
-            sivu_url = f"{juuri}{k}futures{k}quotes{k}{symboli}{k}futures-prices"
-            res = session.get(sivu_url, timeout=30)
-            res.raise_for_status()
+    try:
+        res = session.get(url, timeout=30)
+        res.raise_for_status()
+        html = res.text
 
-            xsrf_token = session.cookies.get("XSRF-TOKEN")
-            if not xsrf_token:
-                print(f"XSRF-TOKEN puuttui symbolille {symboli}")
-                continue
+        # Poimitaan sivun JSON-rakenteesta tai taulukosta tuorein ICE EUA -kurssi
+        osuma = re.search(r'"last"\s*:\s*([0-9]+\.[0-9]+)', html)
+        if not osuma:
+            osuma = re.search(r'EU Carbon Permits.*?([0-9]{2,3}\.[0-9]{2})', html, re.DOTALL)
 
-            api_url = f"{juuri}{k}proxies{k}core-api{k}v1{k}quotes{k}get"
-            api_headers = {
-                "Accept": "application/json",
-                "Referer": sivu_url,
-                "X-XSRF-TOKEN": unquote(xsrf_token)
-            }
-            params = {
-                "symbols": symboli,
-                "fields": "symbol,contractName,lastPrice,previousPrice,tradeTime",
-                "raw": "1"
-            }
+        if osuma:
+            hinta = float(osuma.group(1))
+            print(f"Löytyi ICE EUA -hinta: {hinta}")
+            return hinta
 
-            api_res = session.get(api_url, headers=api_headers, params=params, timeout=30)
-            api_res.raise_for_status()
-            json_data = api_res.json()
-
-            data_lista = json_data.get("data", [])
-            if data_lista:
-                raw_data = data_lista[0].get("raw", data_lista[0])
-                hinta = raw_data.get("lastPrice") or raw_data.get("previousPrice")
-                if hinta is not None:
-                    print(f"Löytyi Barchart EUA ({symboli}): {hinta}")
-                    return float(hinta)
-
-        except Exception as e:
-            print(f"Barchart-haku epäonnistui symbolille {symboli}: {e}")
-            continue
+    except Exception as e:
+        print(f"EUA-haku epäonnistui: {e}")
 
     return None
 
@@ -62,10 +35,10 @@ def hae_barchart_eua_dec():
 data_rivit = []
 nykyhetki = datetime.now().strftime("%Y-%m-%d %H:%M")
 
-# --- 1. PÄÄSTÖOIKEUS (Barchart CKZ26 / CKZ27) ---
+# --- 1. PÄÄSTÖOIKEUS (ICE Endex EUA Futures) ---
 eua_nimi = "EUA Carbon (Päästöoikeus)"
 try:
-    eua_hinta = hae_barchart_eua_dec()
+    eua_hinta = hae_eua_dec()
     if eua_hinta is not None:
         print(f"Onnistui! {eua_nimi}: {eua_hinta}")
         data_rivit.append({
@@ -113,6 +86,7 @@ for nimi, symboli in tuotteet.items():
 if data_rivit:
     uusi_df = pd.DataFrame(data_rivit)
 
+    # --- TIEDOSTO 1: Historiadata (Kasvava tiedosto) ---
     tiedosto_historia = "energiatietueet.csv"
     if os.path.exists(tiedosto_historia):
         vanha_df = pd.read_csv(tiedosto_historia)
@@ -122,6 +96,7 @@ if data_rivit:
     else:
         uusi_df.to_csv(tiedosto_historia, index=False)
 
+    # --- TIEDOSTO 2: Vain viimeisin ajo (Ylikirjoittava tiedosto) ---
     tiedosto_viimeisin = "energiatietueet_viimeisin.csv"
     uusi_df.to_csv(tiedosto_viimeisin, index=False)
 
