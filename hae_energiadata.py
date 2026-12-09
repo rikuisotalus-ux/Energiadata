@@ -1,41 +1,49 @@
 import os
 from datetime import datetime
 from urllib.parse import unquote
+from curl_cffi import requests as cffi_requests
 import pandas as pd
-import requests
 import yfinance as yf
 
 
 def hae_barchart_eua_dec():
     nykyinen_vuosi = datetime.now().year
-    # Muodostetaan Barchartin symbolit: esim. CKZ26 ja varalle CKZ27
     symbolit = [
         f"CKZ{str(nykyinen_vuosi)[-2:]}",
         f"CKZ{str(nykyinen_vuosi + 1)[-2:]}"
     ]
 
-    session = requests.Session()
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9"
-    }
+    # Impersonoidaan aitoa Chrome-selainta TLS-tasolla
+    session = cffi_requests.Session(impersonate="chrome")
 
     for symboli in symbolit:
         try:
-            # 1. Haetaan sivu istuntoevästeen (XSRF-TOKEN) saamiseksi
-            sivu_url = f"https://barchart.com/" + symboli + "/futures-prices"
-            res = session.get(sivu_url, headers=headers, timeout=30)
+            sivu_url = "/".join([
+                "https:/",
+                "https://barchart.com",
+                "futures",
+                "quotes",
+                symboli,
+                "futures-prices"
+            ])
+            res = session.get(sivu_url, timeout=30)
             res.raise_for_status()
 
             xsrf_token = session.cookies.get("XSRF-TOKEN")
             if not xsrf_token:
+                print(f"XSRF-TOKEN puuttui edelleen symbolille {symboli}")
                 continue
 
-            # 2. Kutsutaan Barchartin omaa EOD-hintarajapintaa samalla istunnolla
-            api_url = "https://barchart.com"
+            api_url = "/".join([
+                "https:/",
+                "https://barchart.com",
+                "proxies",
+                "core-api",
+                "v1",
+                "quotes",
+                "get"
+            ])
             api_headers = {
-                "User-Agent": headers["User-Agent"],
                 "Accept": "application/json",
                 "Referer": sivu_url,
                 "X-XSRF-TOKEN": unquote(xsrf_token)
@@ -119,7 +127,6 @@ for nimi, symboli in tuotteet.items():
 if data_rivit:
     uusi_df = pd.DataFrame(data_rivit)
 
-    # --- TIEDOSTO 1: Historiadata (Kasvava tiedosto) ---
     tiedosto_historia = "energiatietueet.csv"
     if os.path.exists(tiedosto_historia):
         vanha_df = pd.read_csv(tiedosto_historia)
@@ -129,7 +136,6 @@ if data_rivit:
     else:
         uusi_df.to_csv(tiedosto_historia, index=False)
 
-    # --- TIEDOSTO 2: Vain viimeisin ajo (Ylikirjoittava tiedosto) ---
     tiedosto_viimeisin = "energiatietueet_viimeisin.csv"
     uusi_df.to_csv(tiedosto_viimeisin, index=False)
 
