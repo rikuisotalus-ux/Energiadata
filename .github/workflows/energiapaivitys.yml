@@ -3,7 +3,7 @@ name: Päivitä Energiamarkkinoiden Hinnat
 on:
   schedule:
     # Ajetaan maanantaista perjantaihin klo 16:00 UTC (klo 18:00/19:00 Suomen aikaa)
-    - cron: '0 03 * * 2-6'
+    - cron: '11 03 * * 2-6'
   workflow_dispatch: # Mahdollistaa skriptin manuaalisen käynnistyksen GitHubin sivuilta
 
 jobs:
@@ -24,7 +24,7 @@ jobs:
     - name: Asenna tarvittavat kirjastot
       run: |
         python -m pip install --upgrade pip
-        pip install requests beautifulsoup4 pandas yfinance
+        pip install requests beautifulsoup4 lxml pandas yfinance
 
     - name: Suorita hintahakuskripti
       run: python hae_energiadata.py
